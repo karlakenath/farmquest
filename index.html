@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+  />
+  <meta name="theme-color" content="#5ec8ff" />
+  <meta name="application-name" content="FarmQuest" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="FarmQuest" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png" />
+  <title>FarmQuest — Arcade Idle 3D</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap"
+    rel="stylesheet"
+  />
+
+  <link rel="stylesheet" href="./style.css" />
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="game-container" aria-label="Área do jogo 3D FarmQuest"></div>
+
+  <!-- HUD Minimalista no Topo -->
+  <header id="hud" role="region" aria-label="Informações da fazenda">
+    <div class="hud-group">
+      <div class="hud-pill hud-money" title="Dinheiro">
+        <span class="hud-icon" aria-hidden="true">💵</span>
+        <span id="hud-money-value" class="hud-value">100</span>
+      </div>
+
+      <div class="hud-pill hud-level" title="Nível da Fazenda">
+        <span class="hud-icon" aria-hidden="true">🌾</span>
+        <span class="hud-label">Nv.</span>
+        <span id="hud-level-value" class="hud-value">1</span>
+      </div>
+
+      <div id="hud-cycle-pill" class="hud-pill hud-cycle" title="Dia, Clima e Bônus da Estação">
+        <span id="hud-weather-icon" class="hud-icon" aria-hidden="true">☀️</span>
+        <span id="hud-day-value" class="hud-cycle-day">Dia 1</span>
+        <span id="hud-season-bonus" class="hud-cycle-season">🌸 🥚+25%</span>
+      </div>
+    </div>
+
+    <div class="hud-group hud-actions">
+      <button
+        id="btn-mute"
+        class="hud-pill hud-icon-btn"
+        type="button"
+        aria-label="Alternar som"
+        aria-pressed="false"
+        title="Som ligado/desligado"
+      >
+        <span id="btn-mute-icon" aria-hidden="true">🔊</span>
+      </button>
+
+      <button
+        id="btn-settings"
+        class="hud-pill hud-icon-btn"
+        type="button"
+        aria-label="Configurações"
+        title="Configurações e Save"
+      >
+        <span aria-hidden="true">⚙️</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Dica discreta de controles (desaparece ao mover) -->
+  <div id="controls-hint" class="controls-hint" aria-hidden="true">
+    Arraste para mover • WASD / Setas • Controle 🎮
+  </div>
+
+  <!-- Aviso discreto no topo (ex: Controle conectado) -->
+  <div id="top-toast" class="top-toast" role="status" aria-live="polite" aria-hidden="true"></div>
+
+  <!-- Joystick Virtual Dinâmico -->
+  <div id="joystick-base" class="joystick-base" aria-hidden="true">
+    <div id="joystick-knob" class="joystick-knob"></div>
+  </div>
+
+  <!-- Modal de Upgrades -->
+  <div id="upgrade-modal" class="upgrade-modal" role="dialog" aria-modal="true" aria-labelledby="upgrade-modal-title" hidden>
+    <div class="upgrade-card">
+      <div class="upgrade-header">
+        <div class="upgrade-title-wrap">
+          <span class="upgrade-title-icon" aria-hidden="true">⬆️</span>
+          <h2 id="upgrade-modal-title" class="upgrade-title">Upgrades da Fazenda</h2>
+        </div>
+        <button id="btn-close-upgrades" class="upgrade-close-btn" type="button" aria-label="Fechar upgrades">✕</button>
+      </div>
+      <div class="upgrade-tabs" role="tablist">
+        <button id="tab-upgrades-farm" class="upgrade-tab is-active" type="button" role="tab" aria-selected="true">🚜 Fazenda</button>
+        <button id="tab-upgrades-stations" class="upgrade-tab" type="button" role="tab" aria-selected="false">⭐ Estações</button>
+      </div>
+      <div id="upgrade-list" class="upgrade-list"></div>
+      <div id="station-upgrade-list" class="upgrade-list" hidden></div>
+    </div>
+  </div>
+
+  <!-- Modal Discreto de Configurações -->
+  <div id="settings-modal" class="upgrade-modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title" hidden>
+    <div class="upgrade-card settings-card">
+      <div class="upgrade-header">
+        <div class="upgrade-title-wrap">
+          <span class="upgrade-title-icon" aria-hidden="true">⚙️</span>
+          <h2 id="settings-modal-title" class="upgrade-title">Configurações</h2>
+        </div>
+        <button id="btn-close-settings" class="upgrade-close-btn" type="button" aria-label="Fechar configurações">✕</button>
+      </div>
+      <div class="settings-body">
+        <p id="settings-autosave-note" class="settings-note">
+          💾 Progresso salvo automaticamente a cada 5s neste navegador.
+        </p>
+
+        <button id="btn-settings-mute" class="settings-btn settings-btn-secondary" type="button">
+          🔊 Som: Ligado
+        </button>
+
+        <button id="btn-export-save" class="settings-btn settings-btn-primary" type="button">
+          📤 Exportar Save (JSON)
+        </button>
+
+        <button id="btn-import-save" class="settings-btn settings-btn-secondary" type="button">
+          📥 Importar Save (JSON)
+        </button>
+        <input id="input-import-save" type="file" accept="application/json,.json" hidden />
+
+        <button id="btn-settings-mainmenu" class="settings-btn settings-btn-secondary" type="button" hidden>
+          🏠 Menu Principal
+        </button>
+
+        <div class="settings-divider"></div>
+
+        <button id="btn-reset-save" class="settings-btn settings-btn-danger" type="button">
+          🗑️ Resetar Progresso
+        </button>
+
+        <div id="reset-confirm-box" class="reset-confirm-box" hidden>
+          <p class="reset-confirm-text">Apagar todo o progresso da fazenda?</p>
+          <div class="reset-confirm-actions">
+            <button id="btn-confirm-reset" class="settings-btn settings-btn-danger" type="button">
+              Sim, apagar tudo
+            </button>
+            <button id="btn-cancel-reset" class="settings-btn settings-btn-secondary" type="button">
+              Cancelar
+            </button>
+          </div>
+        </div>
+
+        <p id="settings-status" class="settings-status" aria-live="polite"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tela de Menu Principal (Overlay sobre a cena 3D ao fundo) -->
+  <div id="main-menu" class="main-menu" role="dialog" aria-modal="true" aria-labelledby="main-menu-logo">
+    <div class="main-menu-panel">
+      <div class="main-menu-brand">
+        <div class="main-menu-emblem" aria-hidden="true">🚜</div>
+        <h1 id="main-menu-logo" class="main-menu-logo">FarmQuest</h1>
+        <p class="main-menu-tagline">Fazenda 3D Arcade Idle</p>
+      </div>
+
+      <div id="main-menu-actions" class="main-menu-actions">
+        <button id="btn-menu-continue" class="menu-btn menu-btn-continue" type="button" hidden>
+          <span class="menu-btn-main">▶️ Continuar</span>
+          <span id="menu-continue-summary" class="menu-btn-summary">Dia 1 • 🌸 Primavera • Nv. 1 • $20</span>
+        </button>
+
+        <button id="btn-menu-new" class="menu-btn menu-btn-primary" type="button">
+          🌱 Novo Jogo
+        </button>
+
+        <div id="menu-new-confirm" class="reset-confirm-box menu-confirm-box" hidden>
+          <p class="reset-confirm-text">Já existe um progresso salvo. Começar do zero e apagar o save atual?</p>
+          <div class="reset-confirm-actions">
+            <button id="btn-menu-confirm-new" class="settings-btn settings-btn-danger" type="button">
+              Sim, Novo Jogo
+            </button>
+            <button id="btn-menu-cancel-new" class="settings-btn settings-btn-secondary" type="button">
+              Cancelar
+            </button>
+          </div>
+        </div>
+
+        <button id="btn-menu-load" class="menu-btn menu-btn-secondary" type="button">
+          📥 Carregar Save
+        </button>
+
+        <button id="btn-menu-settings" class="menu-btn menu-btn-secondary" type="button">
+          ⚙️ Configurações
+        </button>
+      </div>
+
+      <p id="main-menu-status" class="settings-status" aria-live="polite"></p>
+      <p class="main-menu-hint">Toque, Mouse, Teclado ou Controle 🎮</p>
+    </div>
+  </div>
+
+  <!-- Overlay de carregamento inicial -->
+  <div id="loading-screen" class="loading-screen" role="status" aria-live="polite">
+    <div class="loading-card">
+      <div class="loading-emoji" aria-hidden="true">🚜</div>
+      <h1 class="loading-title">FarmQuest</h1>
+      <p class="loading-subtitle">Preparando a fazenda...</p>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+  <script>
+    if (
+      'serviceWorker' in navigator &&
+      (location.protocol === 'https:' ||
+        location.hostname === 'localhost' ||
+        location.hostname === '127.0.0.1')
+    ) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>
