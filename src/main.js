@@ -586,6 +586,7 @@ async function initGame() {
 
   let isResetting = isShowcase;
   let mainMenu = null;
+  let isPaused = !skipMenu;
 
   setInterval(() => {
     if (!isResetting && gameState === 'playing') saveToLocalStorage(saveCtx);
@@ -626,6 +627,7 @@ async function initGame() {
     onToggleMute: () => {
       sound.toggleMute();
       hud._syncMuteUI();
+      worldCycle._updateRainAudio();
     },
     onMainMenu: () => {
       if (!isShowcase && gameState === 'playing') {
@@ -681,9 +683,18 @@ async function initGame() {
     }
   });
 
+  const syncPauseState = () => {
+    const nextPaused = gameState === 'menu' || settingsModal.isOpen || upgrades.isOpen;
+    if (nextPaused !== isPaused) {
+      isPaused = nextPaused;
+      input.setMenuActive(isPaused);
+    }
+  };
+
   // Controles (Joystick virtual + Teclado + Controle físico Web Gamepad API)
   input = new InputController(engine.renderer.domElement, {
     onJump: () => {
+      if (isPaused) return;
       if (player.triggerJump()) {
         sound.playJump();
       }
@@ -693,27 +704,38 @@ async function initGame() {
     },
     onActionA: () => {
       sound.unlock();
-      if (gameState === 'menu' && !settingsModal.isOpen) {
-        mainMenu.confirmFocused();
+      if (settingsModal.isOpen) {
+        settingsModal.confirmFocused();
         return;
       }
       if (upgrades.isOpen) {
-        upgrades.buyFirstAffordableInActiveTab();
-      } else if (!settingsModal.isOpen && player.triggerJump()) {
+        upgrades.confirmFocused();
+        return;
+      }
+      if (gameState === 'menu') {
+        mainMenu.confirmFocused();
+        return;
+      }
+      if (player.triggerJump()) {
         sound.playJump();
       }
     },
     onActionB: () => {
       sound.unlock();
-      if (settingsModal.isOpen) settingsModal.close();
-      else if (gameState === 'menu') mainMenu.cancelSubstate();
-      else if (upgrades.isOpen) upgrades.close();
+      if (settingsModal.isOpen) {
+        if (!settingsModal.cancelSubstate()) settingsModal.close();
+      } else if (upgrades.isOpen) {
+        upgrades.close();
+      } else if (gameState === 'menu') {
+        mainMenu.cancelSubstate();
+      }
     },
     onActionY: () => {
       sound.unlock();
       sound.toggleMute();
       hud._syncMuteUI();
       settingsModal.syncMuteUI();
+      worldCycle._updateRainAudio();
       hud.showTopToast(sound.muted ? '🔇 Som desligado' : '🔊 Som ligado', 1400);
     },
     onActionStart: () => {
@@ -732,8 +754,26 @@ async function initGame() {
       }
     },
     onMenuNav: (dir) => {
-      if (gameState === 'menu' && !settingsModal.isOpen) {
+      if (settingsModal.isOpen) {
+        settingsModal.navigate(dir);
+      } else if (upgrades.isOpen) {
+        upgrades.navigate(dir);
+      } else if (gameState === 'menu') {
         mainMenu.navigate(dir);
+      }
+    },
+    onMenuNavX: (dirX) => {
+      if (settingsModal.isOpen) {
+        if (settingsModal.confirmBox && !settingsModal.confirmBox.hidden) {
+          settingsModal.navigate(dirX);
+        }
+      } else if (upgrades.isOpen) {
+        upgrades.handleHorizontalNav(dirX);
+      }
+    },
+    onMenuTab: (dir) => {
+      if (upgrades.isOpen && !settingsModal.isOpen) {
+        upgrades.toggleTab(dir);
       }
     },
     onZoom: (delta) => {
@@ -788,6 +828,9 @@ async function initGame() {
     sound,
     settingsModal,
     mainMenu,
+    get isPaused() {
+      return isPaused;
+    },
     saveNow: () => saveToLocalStorage(saveCtx),
   };
 
@@ -848,15 +891,16 @@ async function initGame() {
     const dt = Math.min((now - lastTime) / 1000, 0.05);
     lastTime = now;
 
-    // 1. Leitura de controle físico (Web Gamepad API)
+    // 1. Sincroniza pausa central e lê controle físico (sempre ativo para navegar nos menus)
+    syncPauseState();
     input.pollGamepad(dt);
+    syncPauseState();
 
-    // No Menu Principal: mantém o mundo 3D, clima, dia/noite e câmera orbital ativos, pausando economia/clientes/eventos
-    if (gameState === 'menu') {
-      worldCycle.update(dt, engine.cameraTarget);
-      particles.update(dt);
-      engine.updateEnvironment(dt);
-      engine.updateMenuCamera(dt);
+    // Pausa global: congela simulação, timers de eventos, clientes, máquinas e ciclo dia/noite
+    if (isPaused) {
+      if (gameState === 'menu') {
+        engine.updateMenuCamera(dt);
+      }
       engine.render();
       return;
     }

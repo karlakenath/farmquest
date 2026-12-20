@@ -458,6 +458,23 @@ body {
   border-radius: 18px;
   background: #f5faf6;
   border: 2px solid #e5f0e8;
+  scroll-margin-block: 14px;
+  transition: border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease, transform 0.14s ease;
+}
+
+.upgrade-row.is-gamepad-focused {
+  border-color: #f59e0b;
+  outline: 3.5px solid #ffe047;
+  outline-offset: 2px;
+  background: #fffbeb;
+  box-shadow: 0 6px 18px rgba(245, 158, 11, 0.24);
+  transform: scale(1.015);
+}
+
+.upgrade-tab.is-gamepad-focused {
+  outline: 3.5px solid #ffe047;
+  outline-offset: 2px;
+  box-shadow: 0 4px 12px rgba(245, 158, 11, 0.26);
 }
 
 .upgrade-info {
@@ -582,6 +599,8 @@ body {
   flex-direction: column;
   gap: 10px;
   padding: 16px 18px 20px;
+  overflow-y: auto;
+  touch-action: pan-y;
 }
 
 .settings-note {
@@ -602,6 +621,7 @@ body {
   font-size: 0.96rem;
   font-weight: 700;
   cursor: pointer;
+  scroll-margin-block: 12px;
   transition: transform 0.12s ease, background-color 0.14s ease;
 }
 

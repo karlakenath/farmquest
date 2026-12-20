@@ -2062,27 +2062,76 @@ export class MarketCounter {
     }
   }
 
+  _getShelfStockCount(productType) {
+    const shelf = this.shelves[productType];
+    return shelf ? shelf.length : 0;
+  }
+
+  _computeProductWeight(productType, hasAnyStockedProduct) {
+    const S = CONFIG.CUSTOMER_SCALING;
+    const base = S.productBaseWeights?.[productType] ?? 1.0;
+    const stock = this._getShelfStockCount(productType);
+    const maxStock = Math.max(1, this.maxShelfPerProduct);
+
+    if (stock <= 0) {
+      return hasAnyStockedProduct ? base * (S.emptyShelfWeightFactor ?? 0.08) : base;
+    }
+
+    const ratio = Math.min(1, stock / maxStock);
+    return base * (1 + (S.stockWeightBoost ?? 1.5) * ratio);
+  }
+
+  _pickWeightedProduct(candidates, hasAnyStockedProduct) {
+    if (!candidates || candidates.length === 0) return 'egg_crate';
+    if (candidates.length === 1) return candidates[0];
+
+    let totalWeight = 0;
+    const weights = new Array(candidates.length);
+    for (let i = 0; i < candidates.length; i++) {
+      const w = Math.max(0.0001, this._computeProductWeight(candidates[i], hasAnyStockedProduct));
+      weights[i] = w;
+      totalWeight += w;
+    }
+
+    let roll = Math.random() * totalWeight;
+    for (let i = 0; i < candidates.length; i++) {
+      roll -= weights[i];
+      if (roll <= 0) return candidates[i];
+    }
+    return candidates[candidates.length - 1];
+  }
+
   _spawnCustomer() {
     const cfg = CONFIG.PHASE1.market;
     const { patience, tier } = this._getCustomerScaling();
     const totalQty =
       tier.minQty + Math.floor(Math.random() * (tier.maxQty - tier.minQty + 1));
 
-    const orders = [];
-    const canCombo = this.unlockedProducts.length >= 2 && Math.random() < tier.comboChance;
+    const stockedProducts = this.unlockedProducts.filter(
+      (t) => this._getShelfStockCount(t) > 0
+    );
+    const hasAnyStocked = stockedProducts.length > 0;
 
-    if (canCombo && totalQty >= 2) {
-      const pool = [...this.unlockedProducts];
-      const idxA = Math.floor(Math.random() * pool.length);
-      const [typeA] = pool.splice(idxA, 1);
-      const typeB = pool[Math.floor(Math.random() * pool.length)];
+    const orders = [];
+    const canCombo =
+      this.unlockedProducts.length >= 2 &&
+      totalQty >= 2 &&
+      Math.random() < tier.comboChance &&
+      (!hasAnyStocked || stockedProducts.length >= 2);
+
+    if (canCombo) {
+      const comboPool =
+        stockedProducts.length >= 2 ? [...stockedProducts] : [...this.unlockedProducts];
+      const typeA = this._pickWeightedProduct(comboPool, hasAnyStocked);
+      const idxA = comboPool.indexOf(typeA);
+      if (idxA !== -1) comboPool.splice(idxA, 1);
+      const typeB = this._pickWeightedProduct(comboPool, hasAnyStocked);
       const qtyA = Math.max(1, Math.floor(totalQty / 2));
       const qtyB = Math.max(1, totalQty - qtyA);
       orders.push({ type: typeA, needed: qtyA });
       orders.push({ type: typeB, needed: qtyB });
     } else {
-      const typeA =
-        this.unlockedProducts[Math.floor(Math.random() * this.unlockedProducts.length)];
+      const typeA = this._pickWeightedProduct(this.unlockedProducts, hasAnyStocked);
       orders.push({ type: typeA, needed: totalQty });
     }
 

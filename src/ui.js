@@ -492,6 +492,8 @@ export class UpgradeManager {
     this.closeBtn = document.getElementById('btn-close-upgrades');
     this.isOpen = false;
     this.activeTab = 'farm';
+    this.focusIndex = 0;
+    this._focusedEl = null;
     this.rowRefs = new Map();
     this.stationRowRefs = new Map();
 
@@ -563,7 +565,7 @@ export class UpgradeManager {
       });
 
       this.listEl.appendChild(row);
-      this.rowRefs.set(item.id, { item, subEl, btnEl });
+      this.rowRefs.set(item.id, { item, row, subEl, btnEl });
     }
 
     this.refreshUI();
@@ -589,32 +591,179 @@ export class UpgradeManager {
     }
 
     if (this.tabFarmBtn && this.tabStationsBtn) {
-      const switchTab = (tab) => {
-        this.activeTab = tab;
-        const isFarm = tab === 'farm';
-        this.tabFarmBtn.classList.toggle('is-active', isFarm);
-        this.tabStationsBtn.classList.toggle('is-active', !isFarm);
-        this.tabFarmBtn.setAttribute('aria-selected', String(isFarm));
-        this.tabStationsBtn.setAttribute('aria-selected', String(!isFarm));
-        if (this.listEl) this.listEl.hidden = !isFarm;
-        if (this.stationListEl) this.stationListEl.hidden = isFarm;
-        this.sound.playClick();
-      };
       this.tabFarmBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        switchTab('farm');
+        this.switchTab('farm', { focusFirstCard: true });
       });
       this.tabStationsBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        switchTab('stations');
+        this.switchTab('stations', { focusFirstCard: true });
       });
     }
 
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'Escape' && this.isOpen) {
+      if (!this.isOpen) return;
+      if (e.code === 'Escape') {
+        e.preventDefault();
         this.close();
+      } else if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+        e.preventDefault();
+        this.navigate(-1);
+      } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+        e.preventDefault();
+        this.navigate(1);
+      } else if (e.code === 'ArrowLeft' || e.code === 'KeyQ') {
+        e.preventDefault();
+        this.handleHorizontalNav(-1);
+      } else if (e.code === 'ArrowRight' || e.code === 'KeyE') {
+        e.preventDefault();
+        this.handleHorizontalNav(1);
+      } else if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) {
+        e.preventDefault();
+        this.confirmFocused();
       }
     });
+  }
+
+  switchTab(tab, { focusFirstCard = true, silent = false } = {}) {
+    this.activeTab = tab;
+    const isFarm = tab === 'farm';
+    if (this.tabFarmBtn) {
+      this.tabFarmBtn.classList.toggle('is-active', isFarm);
+      this.tabFarmBtn.setAttribute('aria-selected', String(isFarm));
+    }
+    if (this.tabStationsBtn) {
+      this.tabStationsBtn.classList.toggle('is-active', !isFarm);
+      this.tabStationsBtn.setAttribute('aria-selected', String(!isFarm));
+    }
+    if (this.listEl) this.listEl.hidden = !isFarm;
+    if (this.stationListEl) this.stationListEl.hidden = isFarm;
+    if (!silent) this.sound.playClick();
+
+    if (this.isOpen && focusFirstCard) {
+      const entries = this.getFocusableEntries();
+      const firstCardIdx = entries.length > 2 ? 2 : 0;
+      this._applyFocus(firstCardIdx, { scroll: true });
+    }
+  }
+
+  toggleTab(dir = 1) {
+    const nextTab = this.activeTab === 'farm' ? 'stations' : 'farm';
+    if (dir !== 0) {
+      this.switchTab(nextTab, { focusFirstCard: true });
+    }
+  }
+
+  handleHorizontalNav(dirX) {
+    if (!this.isOpen || dirX === 0) return;
+    this.toggleTab(dirX);
+  }
+
+  getFocusableEntries() {
+    const entries = [];
+    if (this.tabFarmBtn) {
+      entries.push({
+        type: 'tab',
+        tab: 'farm',
+        focusEl: this.tabFarmBtn,
+        scrollEl: this.tabFarmBtn,
+      });
+    }
+    if (this.tabStationsBtn) {
+      entries.push({
+        type: 'tab',
+        tab: 'stations',
+        focusEl: this.tabStationsBtn,
+        scrollEl: this.tabStationsBtn,
+      });
+    }
+
+    if (this.activeTab === 'farm') {
+      for (const [id, { row, btnEl }] of this.rowRefs.entries()) {
+        entries.push({
+          type: 'farm',
+          id,
+          focusEl: row,
+          scrollEl: row,
+          btnEl,
+        });
+      }
+    } else {
+      for (const [id, { st, row, btnEl }] of this.stationRowRefs.entries()) {
+        if (!this.unlockedPhases.has(st.phase)) continue;
+        entries.push({
+          type: 'station',
+          id,
+          focusEl: row,
+          scrollEl: row,
+          btnEl,
+        });
+      }
+    }
+    return entries;
+  }
+
+  _clearFocusVisual() {
+    if (this._focusedEl) {
+      this._focusedEl.classList.remove('is-gamepad-focused');
+      this._focusedEl = null;
+    }
+  }
+
+  _applyFocus(index, { scroll = true } = {}) {
+    const entries = this.getFocusableEntries();
+    if (entries.length === 0) return;
+    const len = entries.length;
+    this.focusIndex = ((index % len) + len) % len;
+    const entry = entries[this.focusIndex];
+    this._clearFocusVisual();
+    this._focusedEl = entry.focusEl;
+    if (this._focusedEl) {
+      this._focusedEl.classList.add('is-gamepad-focused');
+      if (scroll && entry.scrollEl) {
+        try {
+          entry.scrollEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        } catch {
+          // Ignora em navegadores antigos
+        }
+      }
+    }
+  }
+
+  navigate(dir) {
+    if (!this.isOpen) return;
+    const entries = this.getFocusableEntries();
+    if (entries.length === 0) return;
+    this.sound.unlock();
+    this.sound.playClick();
+    this._applyFocus(this.focusIndex + dir, { scroll: true });
+  }
+
+  confirmFocused() {
+    if (!this.isOpen) return false;
+    this.sound.unlock();
+    const entries = this.getFocusableEntries();
+    if (entries.length === 0) return false;
+    const entry = entries[this.focusIndex] || entries[0];
+    if (!entry) return false;
+
+    if (entry.type === 'tab') {
+      this.switchTab(entry.tab, { focusFirstCard: true });
+      return true;
+    }
+    if (entry.type === 'farm') {
+      const bought = this.buyUpgrade(entry.id);
+      this._applyFocus(this.focusIndex, { scroll: false });
+      if (!bought) this.sound.playClick();
+      return bought;
+    }
+    if (entry.type === 'station') {
+      const bought = this.buyStationUpgrade(entry.id);
+      this._applyFocus(this.focusIndex, { scroll: false });
+      if (!bought) this.sound.playClick();
+      return bought;
+    }
+    return false;
   }
 
   getCost(item) {
@@ -750,12 +899,21 @@ export class UpgradeManager {
     this.isOpen = true;
     this.refreshUI();
     this.modalEl.hidden = false;
+    const entries = this.getFocusableEntries();
+    const initialIdx = entries.length > 2 ? 2 : 0;
+    this._applyFocus(initialIdx, { scroll: false });
+    requestAnimationFrame(() => {
+      if (this.isOpen) {
+        this._applyFocus(this.focusIndex, { scroll: true });
+      }
+    });
     this.sound.playClick();
   }
 
   close() {
     if (!this.isOpen || !this.modalEl) return;
     this.isOpen = false;
+    this._clearFocusVisual();
     this.modalEl.hidden = true;
   }
 }
@@ -777,6 +935,8 @@ export class InputController {
       onZoom,
       onGamepadStatus,
       onMenuNav,
+      onMenuNavX,
+      onMenuTab,
     } = {}
   ) {
     this.target = targetElement;
@@ -789,6 +949,8 @@ export class InputController {
     this.onZoom = onZoom;
     this.onGamepadStatus = onGamepadStatus;
     this.onMenuNav = onMenuNav;
+    this.onMenuNavX = onMenuNavX;
+    this.onMenuTab = onMenuTab;
     this.hasMoved = false;
 
     this.baseEl = document.getElementById('joystick-base');
@@ -813,9 +975,10 @@ export class InputController {
     this.prevGpButtons = {};
     this.connectedGamepadIndex = null;
 
-    // Estado do Menu Principal
+    // Estado do Menu / Pausa
     this.isMenuActive = false;
     this.menuNavCooldown = 0;
+    this.menuNavXCooldown = 0;
 
     this._bindEvents();
   }
@@ -823,6 +986,7 @@ export class InputController {
   setMenuActive(active) {
     this.isMenuActive = Boolean(active);
     this.menuNavCooldown = 0;
+    this.menuNavXCooldown = 0;
     if (this.isMenuActive) {
       this.keys.clear();
       this.pointerId = null;
@@ -984,6 +1148,7 @@ export class InputController {
    */
   pollGamepad(dt) {
     this.menuNavCooldown = Math.max(0, this.menuNavCooldown - dt);
+    this.menuNavXCooldown = Math.max(0, this.menuNavXCooldown - dt);
     const gp = this._getActiveGamepad();
     if (!gp) {
       this.gpX = 0;
@@ -1001,9 +1166,10 @@ export class InputController {
       return now && !prev;
     };
 
+    const ax = gp.axes[0] || 0;
     const ay = gp.axes[1] || 0;
 
-    // Modo Menu Principal: navega entre botões com D-pad ou Analógico esquerdo
+    // Modo Menu / Modal Pausado: navega entre botões/cards com D-pad, Analógico esquerdo e LB/RB
     if (this.isMenuActive) {
       this.gpX = 0;
       this.gpZ = 0;
@@ -1011,18 +1177,33 @@ export class InputController {
       this.confirmAccelerate = false;
 
       let dir = 0;
-      if (isPressed(12) || ay < -0.45) dir = -1;
-      else if (isPressed(13) || ay > 0.45) dir = 1;
+      if (isPressed(12) || (ay < -0.45 && Math.abs(ay) >= Math.abs(ax) * 0.8)) dir = -1;
+      else if (isPressed(13) || (ay > 0.45 && Math.abs(ay) >= Math.abs(ax) * 0.8)) dir = 1;
 
       if (dir !== 0) {
         if (this.menuNavCooldown <= 0 && this.onMenuNav) {
           this.onMenuNav(dir);
-          this.menuNavCooldown = 0.22;
+          this.menuNavCooldown = 0.2;
         }
       } else {
         this.menuNavCooldown = 0;
       }
 
+      let dirX = 0;
+      if (isPressed(14) || (ax < -0.55 && Math.abs(ax) > Math.abs(ay))) dirX = -1;
+      else if (isPressed(15) || (ax > 0.55 && Math.abs(ax) > Math.abs(ay))) dirX = 1;
+
+      if (dirX !== 0) {
+        if (this.menuNavXCooldown <= 0 && this.onMenuNavX) {
+          this.onMenuNavX(dirX);
+          this.menuNavXCooldown = 0.24;
+        }
+      } else {
+        this.menuNavXCooldown = 0;
+      }
+
+      if (justPressed(4) && this.onMenuTab) this.onMenuTab(-1);
+      if (justPressed(5) && this.onMenuTab) this.onMenuTab(1);
       if (justPressed(0) && this.onActionA) this.onActionA();
       if (justPressed(1) && this.onActionB) this.onActionB();
       if (justPressed(3) && this.onActionY) this.onActionY();
@@ -1032,7 +1213,6 @@ export class InputController {
 
     // 1. Movimento: Analógico esquerdo (axes 0, 1) com deadzone 0.15 + D-pad (12, 13, 14, 15)
     const deadzone = 0.15;
-    const ax = gp.axes[0] || 0;
     const stickMag = Math.hypot(ax, ay);
 
     let gx = 0;
@@ -1076,7 +1256,9 @@ export class InputController {
       this.onZoom(ry * dt * 0.65);
     }
 
-    // 3. Botões padrão Xbox (A=0, B=1, Y=3, Start=9)
+    // 3. Botões padrão Xbox (A=0, B=1, Y=3, Start=9) + sync de LB/RB para evitar disparo fantasma
+    this.prevGpButtons[4] = isPressed(4);
+    this.prevGpButtons[5] = isPressed(5);
     this.confirmAccelerate = isPressed(0);
     if (justPressed(0) && this.onActionA) this.onActionA();
     if (justPressed(1) && this.onActionB) this.onActionB();
@@ -1288,8 +1470,77 @@ export class SettingsModalController {
     this.cancelResetBtn = document.getElementById('btn-cancel-reset');
     this.statusEl = document.getElementById('settings-status');
 
+    this.focusIndex = 0;
+    this._focusedEl = null;
+
     this.syncMuteUI();
     this._bindEvents();
+  }
+
+  _clearFocusVisual() {
+    if (this._focusedEl) {
+      this._focusedEl.classList.remove('is-gamepad-focused');
+      this._focusedEl = null;
+    }
+  }
+
+  getVisibleButtons() {
+    if (this.confirmBox && !this.confirmBox.hidden) {
+      return [this.confirmResetBtn, this.cancelResetBtn].filter(Boolean);
+    }
+    return [this.muteBtn, this.exportBtn, this.importBtn, this.mainMenuBtn, this.resetBtn].filter(
+      (btn) => btn && !btn.hidden
+    );
+  }
+
+  _applyFocus(index, { scroll = true } = {}) {
+    const buttons = this.getVisibleButtons();
+    if (buttons.length === 0) return;
+    const len = buttons.length;
+    this.focusIndex = ((index % len) + len) % len;
+    this._clearFocusVisual();
+    this._focusedEl = buttons[this.focusIndex];
+    this._focusedEl.classList.add('is-gamepad-focused');
+    if (scroll) {
+      try {
+        this._focusedEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      } catch {
+        // Ignora em navegadores antigos
+      }
+    }
+  }
+
+  navigate(dir) {
+    if (!this.isOpen) return;
+    const buttons = this.getVisibleButtons();
+    if (buttons.length === 0) return;
+    this.sound.unlock();
+    this.sound.playClick();
+    this._applyFocus(this.focusIndex + dir, { scroll: true });
+  }
+
+  confirmFocused() {
+    if (!this.isOpen) return false;
+    this.sound.unlock();
+    const buttons = this.getVisibleButtons();
+    if (buttons.length === 0) return false;
+    const btn = buttons[this.focusIndex] || buttons[0];
+    if (btn) {
+      btn.click();
+      return true;
+    }
+    return false;
+  }
+
+  cancelSubstate() {
+    if (this.confirmBox && !this.confirmBox.hidden) {
+      this.confirmBox.hidden = true;
+      const buttons = this.getVisibleButtons();
+      const resetIdx = Math.max(0, buttons.indexOf(this.resetBtn));
+      this._applyFocus(resetIdx, { scroll: true });
+      return true;
+    }
+    return false;
   }
 
   syncMuteUI() {
@@ -1327,11 +1578,16 @@ export class SettingsModalController {
     this.modalEl.hidden = false;
     if (this.confirmBox) this.confirmBox.hidden = true;
     this._setStatus('');
+    this._applyFocus(0, { scroll: false });
+    requestAnimationFrame(() => {
+      if (this.isOpen) this._applyFocus(this.focusIndex, { scroll: true });
+    });
     this.sound.playClick();
   }
 
   close() {
     if (!this.modalEl) return;
+    this._clearFocusVisual();
     this.modalEl.hidden = true;
     if (this.confirmBox) this.confirmBox.hidden = true;
   }
@@ -1418,6 +1674,7 @@ export class SettingsModalController {
         e.stopPropagation();
         this.sound.playClick();
         this.confirmBox.hidden = false;
+        this._applyFocus(0, { scroll: true });
       });
     }
 
@@ -1425,7 +1682,7 @@ export class SettingsModalController {
       this.cancelResetBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         this.sound.playClick();
-        this.confirmBox.hidden = true;
+        this.cancelSubstate();
       });
     }
 
@@ -1437,8 +1694,19 @@ export class SettingsModalController {
     }
 
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'Escape' && this.modalEl && !this.modalEl.hidden) {
-        this.close();
+      if (!this.isOpen) return;
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        if (!this.cancelSubstate()) this.close();
+      } else if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+        e.preventDefault();
+        this.navigate(-1);
+      } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+        e.preventDefault();
+        this.navigate(1);
+      } else if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) {
+        e.preventDefault();
+        this.confirmFocused();
       }
     });
   }

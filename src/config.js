@@ -232,13 +232,24 @@ export const CONFIG = {
     baseSpawnIntervalSec: 5.2,
     spawnSpeedupPerLevel: 0.55,
     minSpawnIntervalSec: 2.0,
+    // Pesos base equilibrados entre todos os produtos liberados
+    productBaseWeights: {
+      egg_crate: 1.0,
+      milk_crate: 1.0,
+      honey_jar: 1.0,
+      cake: 1.0,
+    },
+    // Peso multiplicado por (1 + stockWeightBoost * (estoqueAtual / estoqueMaximo))
+    stockWeightBoost: 1.5,
+    // Fator de redução para prateleira vazia quando existe outro produto com estoque
+    emptyShelfWeightFactor: 0.08,
     // Faixa de itens e chance de pedido combinado por Nível da Fazenda
     tiers: [
       { minLevel: 1, minQty: 1, maxQty: 2, comboChance: 0.0 },
       { minLevel: 2, minQty: 1, maxQty: 3, comboChance: 0.15 },
-      { minLevel: 3, minQty: 2, maxQty: 3, comboChance: 0.3 },
-      { minLevel: 4, minQty: 2, maxQty: 4, comboChance: 0.45 },
-      { minLevel: 5, minQty: 3, maxQty: 5, comboChance: 0.6 },
+      { minLevel: 3, minQty: 2, maxQty: 3, comboChance: 0.35 },
+      { minLevel: 4, minQty: 2, maxQty: 4, comboChance: 0.5 },
+      { minLevel: 5, minQty: 3, maxQty: 5, comboChance: 0.65 },
     ],
   },
 
